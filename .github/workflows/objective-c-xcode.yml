@@ -4,42 +4,44 @@ name: Build Splork IPA
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
-  workflow_call:
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: Build unsigned IPA
-    runs-on: macos-latest
+    name: Build Splork
+    runs-on: xcode-27
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Select Xcode
+      - name: Verify Xcode
         run: |
           xcodebuild -version
+          xcodebuild -list -project splork.xcodeproj
 
-      - name: Build Splork
+      - name: Build
         run: |
+          set -euo pipefail
+
           xcodebuild \
             -project splork.xcodeproj \
             -scheme splork \
             -configuration Release \
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/SplorkBuild" \
             ARCHS=arm64 \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            -derivedDataPath "$RUNNER_TEMP/SplorkBuild" \
             build
 
       - name: Package IPA
         run: |
+          set -euo pipefail
+
           APP="$RUNNER_TEMP/SplorkBuild/Build/Products/Release-iphoneos/splork.app"
 
           test -d "$APP"
@@ -47,12 +49,13 @@ jobs:
           mkdir -p Payload
           cp -R "$APP" Payload/splork.app
 
-          zip -qry Splork-unsigned.ipa Payload
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent \
+            Payload Splork.ipa
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Splork-unsigned-IPA
-          path: Splork-unsigned.ipa
+          name: Splork-IPA
+          path: Splork.ipa
           if-no-files-found: error
           retention-days: 14
